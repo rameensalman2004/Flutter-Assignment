@@ -6,8 +6,8 @@ import '../enums/request_status.dart';
 import '../models/course_model.dart';
 import 'course_form_screen.dart';
 
-/// Displays the live course list fetched from the JSONPlaceholder API
-/// and exposes Create / Update / Delete entry points for each course.
+/// Displays the course list (network-first, offline-cache-fallback via
+/// [CourseController]) and exposes Create / Update / Delete entry points.
 class CoursesScreen extends StatefulWidget {
   const CoursesScreen({super.key});
 
@@ -16,13 +16,21 @@ class CoursesScreen extends StatefulWidget {
 }
 
 class _CoursesScreenState extends State<CoursesScreen> {
+  final _searchController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
-    // Kick off the initial GET request once the widget is mounted.
+    // Kick off the initial fetch once the widget is mounted.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<CourseController>().fetchCourses();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _confirmDelete(CourseModel course) async {
@@ -46,12 +54,15 @@ class _CoursesScreenState extends State<CoursesScreen> {
 
     if (confirmed != true || course.id == null) return;
 
+    // Optimistic: the item disappears from the list immediately (see
+    // CourseController.deleteCourse); this call just reports the final
+    // outcome and lets the controller roll back on failure.
     final success = await context.read<CourseController>().deleteCourse(course.id!);
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(success ? 'Course deleted' : 'Failed to delete course'),
+        content: Text(success ? 'Course deleted' : 'Failed to delete course — restored'),
         backgroundColor: success ? Colors.green : Colors.red,
       ),
     );
@@ -79,6 +90,16 @@ class _CoursesScreenState extends State<CoursesScreen> {
     }
   }
 
+  String _formatSyncTime(DateTime? time) {
+    if (time == null) return 'never';
+    final now = DateTime.now();
+    final diff = now.difference(time);
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<CourseController>();
@@ -90,7 +111,32 @@ class _CoursesScreenState extends State<CoursesScreen> {
         tooltip: 'Add Course',
         child: const Icon(Icons.add),
       ),
-      body: _buildBody(controller),
+      body: Column(
+        children: [
+          if (controller.isOffline) _OfflineBanner(syncedLabel: _formatSyncTime(controller.lastSyncedAt)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => context.read<CourseController>().search(value),
+              decoration: InputDecoration(
+                hintText: 'Search courses...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          context.read<CourseController>().search('');
+                        },
+                      ),
+              ),
+            ),
+          ),
+          Expanded(child: _buildBody(controller)),
+        ],
+      ),
     );
   }
 
@@ -98,7 +144,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
     switch (controller.status) {
       case RequestStatus.idle:
       case RequestStatus.loading:
-        return const Center(child: CircularProgressIndicator());
+        return const _CoursesLoadingSkeleton();
 
       case RequestStatus.error:
         return Center(
@@ -107,11 +153,17 @@ class _CoursesScreenState extends State<CoursesScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                const Icon(Icons.wifi_off_rounded, size: 48, color: Colors.red),
                 const SizedBox(height: 12),
                 Text(
                   controller.errorMessage ?? 'Something went wrong',
                   textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'No cached data is available yet either.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton.icon(
@@ -126,7 +178,15 @@ class _CoursesScreenState extends State<CoursesScreen> {
 
       case RequestStatus.success:
         if (controller.courses.isEmpty) {
-          return const Center(child: Text('No courses yet. Tap + to add one.'));
+          final isSearching = controller.searchQuery.trim().isNotEmpty;
+          return Center(
+            child: Text(
+              isSearching
+                  ? 'No courses match "${controller.searchQuery}"'
+                  : 'No courses yet. Tap + to add one.',
+              textAlign: TextAlign.center,
+            ),
+          );
         }
         return RefreshIndicator(
           onRefresh: controller.fetchCourses,
@@ -175,5 +235,56 @@ class _CoursesScreenState extends State<CoursesScreen> {
           ),
         );
     }
+  }
+}
+
+/// Banner shown when the list currently on screen came from the local
+/// Hive cache rather than a live network response.
+class _OfflineBanner extends StatelessWidget {
+  final String syncedLabel;
+
+  const _OfflineBanner({required this.syncedLabel});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: Colors.amber.shade100,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_outlined, size: 18, color: Colors.black87),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Showing cached data (last synced $syncedLabel). Pull to refresh to try again.',
+              style: const TextStyle(fontSize: 12, color: Colors.black87),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Simple skeleton-style loading placeholder shown while the initial
+/// fetch is in flight, instead of a bare spinner.
+class _CoursesLoadingSkeleton extends StatelessWidget {
+  const _CoursesLoadingSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: 5,
+      itemBuilder: (context, index) => Container(
+        height: 78,
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade200,
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+    );
   }
 }

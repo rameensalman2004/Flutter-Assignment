@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
 import 'controllers/auth_controller.dart';
@@ -7,7 +8,12 @@ import 'controllers/subject_controller.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Initializes Hive's local storage directory. No TypeAdapter registration
+  // is needed since courses are cached as plain Map<String, dynamic> --
+  // see lib/services/course_local_datasource.dart.
+  await Hive.initFlutter();
   runApp(const MyApp());
 }
 

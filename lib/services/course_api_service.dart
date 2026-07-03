@@ -30,6 +30,7 @@ class CourseApiException implements Exception {
 class CourseApiService {
   static const String _baseUrl = 'https://jsonplaceholder.typicode.com';
   static const String _endpoint = '/posts';
+  static const Duration _timeout = Duration(seconds: 10);
 
   /// GET /posts?_limit=[limit] -- fetches the course list.
   Future<List<CourseModel>> fetchCourses({int limit = 10}) async {
@@ -37,7 +38,7 @@ class CourseApiService {
 
     late final http.Response response;
     try {
-      response = await http.get(uri);
+      response = await http.get(uri).timeout(_timeout);
     } catch (_) {
       throw CourseApiException(
         'Could not reach the server. Please check your internet connection.',
@@ -64,7 +65,7 @@ class CourseApiService {
         uri,
         headers: const {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode(course.toJson()),
-      );
+      ).timeout(_timeout);
     } catch (_) {
       throw CourseApiException(
         'Could not reach the server. Please check your internet connection.',
@@ -88,7 +89,7 @@ class CourseApiService {
         uri,
         headers: const {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode(course.toJson()),
-      );
+      ).timeout(_timeout);
     } catch (_) {
       throw CourseApiException(
         'Could not reach the server. Please check your internet connection.',
@@ -108,7 +109,7 @@ class CourseApiService {
 
     late final http.Response response;
     try {
-      response = await http.delete(uri);
+      response = await http.delete(uri).timeout(_timeout);
     } catch (_) {
       throw CourseApiException(
         'Could not reach the server. Please check your internet connection.',
