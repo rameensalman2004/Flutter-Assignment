@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'controllers/auth_controller.dart';
+import 'controllers/course_controller.dart';
 import 'controllers/subject_controller.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
@@ -19,6 +20,7 @@ class MyApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthController()),
         ChangeNotifierProvider(create: (_) => SubjectController()),
+        ChangeNotifierProvider(create: (_) => CourseController()),
       ],
       child: MaterialApp(
         title: 'Student App',
