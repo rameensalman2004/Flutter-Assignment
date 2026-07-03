@@ -1,7 +1,7 @@
 # Student App — Flutter Multi-Screen Authentication App
 
-**Student Name:** _[Your Full Name]_
-**Student ID:** _[Your Student ID]_
+**Student Name:** Rameen Salman
+**Student ID:** SE- 221069
 **Course / Assignment:** Multi-Screen Flutter Application — User Authentication, Form Validation & Navigation
 
 ---
